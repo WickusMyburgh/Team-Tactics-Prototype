@@ -1,0 +1,1194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Combat Prototype</title>
+<style>
+/* ---------------------------------------------------------------- reset */
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%}
+body{
+  font:14px/1.35 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+  background:#14161c;color:#e6e8ee;overflow:hidden;
+  -webkit-text-size-adjust:100%;
+}
+button,input,select{font:inherit;color:inherit}
+button{background:none;border:none;cursor:pointer}
+
+/* --------------------------------------------------------------- tokens */
+:root{
+  --a:#4a8fd6;          /* team A */
+  --b:#d2704a;          /* team B */
+  --line:#2b2f3a;
+  --panel:#1b1e26;
+  --panel2:#222634;
+  --dim:#8b91a3;
+  --ok:#4bb573;
+  --warn:#d9a441;
+  --bad:#cf4d4d;
+  --tap:44px;
+}
+
+/* --------------------------------------------------------------- shells */
+#screens{height:100%;display:flex;flex-direction:column}
+.screen{display:none;height:100%;flex-direction:column;min-height:0}
+.screen.on{display:flex}
+
+/* --------------------------------------------------------------- topbar */
+#top{
+  display:flex;align-items:center;gap:8px;padding:6px 8px;
+  background:var(--panel);border-bottom:1px solid var(--line);flex:0 0 auto;
+}
+#top .rd{font-weight:700;font-size:15px;white-space:nowrap}
+#top .ph{color:var(--dim);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.tbtn{
+  min-height:var(--tap);min-width:var(--tap);padding:0 12px;border-radius:8px;
+  background:var(--panel2);border:1px solid var(--line);font-size:13px;
+}
+.tbtn:active{background:#2e3444}
+.tbtn.pri{background:var(--a);border-color:var(--a);color:#fff;font-weight:700}
+.tbtn.pri:disabled{opacity:.35}
+.tbtn:disabled{opacity:.35}
+.tbtn.warnDot::after{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;
+  background:var(--warn);margin-left:6px;vertical-align:middle}
+
+/* ---------------------------------------------------------------- board */
+#board{
+  flex:1 1 auto;min-height:0;display:flex;align-items:stretch;gap:6px;
+  padding:8px;overflow:auto;
+}
+.team{flex:1 1 0;min-width:0;display:flex;flex-direction:column;gap:4px}
+.tlabel{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);padding-left:2px}
+.team.t0 .tlabel{color:var(--a)}
+.team.t1 .tlabel{color:var(--b)}
+.cards{flex:1;display:flex;gap:6px;min-height:0}
+.vs{display:flex;align-items:center;color:var(--dim);font-size:11px;font-weight:700;padding:0 2px}
+
+.card{
+  flex:1 1 0;min-width:74px;max-width:150px;border-radius:10px;padding:6px;
+  background:var(--panel);border:2px solid var(--line);
+  display:flex;flex-direction:column;gap:4px;overflow:hidden;position:relative;
+  text-align:left;
+}
+.card .cn{font-weight:700;font-size:12px;line-height:1.15}
+.card .cls{font-size:10px;color:var(--dim);white-space:nowrap}
+.card .hpn{font-size:11px;font-variant-numeric:tabular-nums}
+.hpbar{height:7px;border-radius:4px;background:#0e1015;overflow:hidden}
+.hpbar i{display:block;height:100%;background:var(--ok);transition:width .18s}
+.hpbar.mid i{background:var(--warn)}
+.hpbar.low i{background:var(--bad)}
+.card .meta{font-size:10px;color:#b9c0d0;line-height:1.3}
+.card .badges{display:flex;flex-wrap:wrap;gap:3px}
+.bdg{font-size:9px;padding:1px 4px;border-radius:4px;background:#333a4d;color:#dfe3ee;letter-spacing:.03em}
+.bdg.exp{background:#7a3a52}
+.bdg.wkn{background:#3a5a7a}
+.bdg.sil{background:#5c4a7a}
+.bdg.grd{background:#2f5a45}
+.card .act{
+  margin-top:auto;font-size:10px;background:#2b3242;border-radius:5px;padding:3px 4px;
+  color:#dfe3ee;line-height:1.25;
+}
+.card.dead{opacity:.4;filter:grayscale(1)}
+.card.dead .cn::after{content:" ✕"}
+.card.sel{border-color:#fff}
+.card.tgt{border-color:var(--warn);animation:pulse 1s infinite}
+@keyframes pulse{50%{border-color:#6d5a22}}
+.card.mine{cursor:pointer}
+.strip{height:4px;border-radius:2px;margin:-2px -2px 0}
+
+/* ------------------------------------------------------------ actionbar */
+#abar{
+  flex:0 0 auto;display:flex;align-items:center;gap:6px;padding:6px 8px;
+  background:var(--panel);border-top:1px solid var(--line);overflow-x:auto;
+}
+#abar .prompt{font-size:12px;color:var(--dim);flex:1;min-width:90px}
+.act-btn{
+  min-height:var(--tap);padding:0 12px;border-radius:8px;background:var(--panel2);
+  border:1px solid #39405280;font-size:13px;white-space:nowrap;
+}
+.act-btn:active{background:#39415a}
+.act-btn:disabled{opacity:.3}
+
+/* ------------------------------------------------------------------ log */
+#logwrap{flex:0 0 auto;background:#0f1117;border-top:1px solid var(--line);display:flex;flex-direction:column}
+#logwrap.collapsed #log{display:none}
+#loghead{display:flex;align-items:center;gap:8px;padding:2px 8px;font-size:11px;color:var(--dim)}
+#loghead button{min-height:var(--tap);min-width:var(--tap);padding:0 10px;font-size:11px;color:var(--dim)}
+#log{
+  height:19vh;min-height:70px;overflow-y:auto;padding:4px 8px 8px;
+  font:11px/1.45 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  white-space:pre-wrap;word-break:break-word;
+}
+#log .l{color:#c3c9d8}
+#log .l.round{color:#fff;font-weight:700;margin-top:5px;border-top:1px solid #232735;padding-top:4px}
+#log .l.sys{color:#8b91a3}
+#log .l.death{color:#ff8f8f}
+#log .l.heal{color:#7fd6a1}
+#log .l.miss{color:#d9c07f}
+#log .l.win{color:#ffd66e;font-weight:700}
+
+/* --------------------------------------------------------------- drawer */
+#cfg{
+  position:fixed;top:0;right:0;bottom:0;width:min(360px,90vw);background:var(--panel);
+  border-left:1px solid var(--line);transform:translateX(102%);transition:transform .2s;
+  display:flex;flex-direction:column;z-index:40;
+}
+#cfg.on{transform:none}
+#cfg h2{font-size:14px;padding:10px 12px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+#cfgbody{flex:1;overflow-y:auto;padding:10px 12px 24px}
+#cfg h3{font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:14px 0 6px}
+.row{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+.row label{flex:1;font-size:12px;min-width:0}
+.row input[type=number]{
+  width:72px;height:var(--tap);border-radius:8px;background:#12151c;
+  border:1px solid var(--line);padding:0 8px;text-align:right;font-variant-numeric:tabular-nums;
+}
+.toggle{min-height:var(--tap);min-width:72px;border-radius:8px;border:1px solid var(--line);
+  background:#12151c;font-size:12px;font-weight:700;color:var(--dim)}
+.toggle.on{background:var(--a);border-color:var(--a);color:#fff}
+.statgrid{display:grid;grid-template-columns:1fr 62px 62px 62px;gap:4px;align-items:center}
+.statgrid .hd{font-size:10px;color:var(--dim);text-align:center}
+.statgrid input{height:var(--tap);border-radius:6px;background:#12151c;border:1px solid var(--line);
+  padding:0 6px;text-align:right;width:100%;font-variant-numeric:tabular-nums}
+.statgrid .nm{font-size:12px}
+#cfgnote{font-size:11px;color:var(--warn);padding:6px 12px;border-top:1px solid var(--line);display:none}
+#cfgnote.on{display:block}
+.cfgfoot{display:flex;gap:6px;padding:8px 12px;border-top:1px solid var(--line)}
+.cfgfoot .tbtn{flex:1}
+
+/* -------------------------------------------------------------- overlay */
+#ov{
+  position:fixed;inset:0;background:#0b0d12ee;z-index:50;display:none;
+  align-items:center;justify-content:center;padding:20px;text-align:center;
+}
+#ov.on{display:flex}
+#ov .box{max-width:460px;display:flex;flex-direction:column;gap:12px;align-items:center}
+#ov h1{font-size:22px}
+#ov p{color:var(--dim);font-size:13px;line-height:1.5}
+#ov .btns{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+
+/* ---------------------------------------------------------------- setup */
+#setup{padding:14px;overflow-y:auto;gap:10px}
+#setup h1{font-size:19px}
+#setup .sub{color:var(--dim);font-size:12px;line-height:1.5;max-width:640px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{
+  min-height:var(--tap);padding:0 14px;border-radius:9px;background:var(--panel);
+  border:1px solid var(--line);font-size:13px;
+}
+.seg button.on{background:var(--a);border-color:var(--a);color:#fff;font-weight:700}
+.picker{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;margin-top:4px}
+.picker .ph{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.picker .ph .nm{font-weight:700;font-size:13px}
+.picker.t0 .ph .nm{color:var(--a)}
+.picker.t1 .ph .nm{color:var(--b)}
+.picker .ph .ct{font-size:11px;color:var(--dim)}
+.slots{display:flex;gap:6px;margin-bottom:8px;flex-wrap:wrap}
+.slot{
+  flex:1 1 0;min-width:76px;min-height:var(--tap);border-radius:8px;border:1px dashed var(--line);
+  background:#12151c;font-size:12px;display:flex;align-items:center;justify-content:center;gap:4px;
+}
+.slot.filled{border-style:solid;font-weight:700}
+.slot .x{color:var(--dim);font-size:14px}
+.classbtns{display:flex;gap:6px;flex-wrap:wrap}
+.cbtn{
+  min-height:var(--tap);padding:0 10px;border-radius:8px;border:1px solid var(--line);
+  background:var(--panel2);font-size:13px;display:flex;align-items:center;gap:6px;
+}
+.cbtn .dot{width:10px;height:10px;border-radius:3px}
+.cbtn:disabled{opacity:.35}
+.setupfoot{display:flex;gap:8px;margin-top:6px;flex-wrap:wrap}
+.hint{font-size:11px;color:var(--dim);line-height:1.5}
+
+@media (max-height:420px){
+  #log{height:64px;min-height:64px}
+  .card{padding:4px}
+  .card .cn{font-size:11px}
+}
+</style>
+</head>
+<body>
+
+<div id="screens">
+
+  <!-- =========================================================== SETUP -->
+  <section id="setup" class="screen on">
+    <h1>Combat Prototype</h1>
+    <p class="sub">Throwaway test rig. Two teams of four, no positioning, no random numbers.
+      Pick both teams (duplicates allowed), then play.</p>
+
+    <div>
+      <h3 style="font-size:11px;text-transform:uppercase;letter-spacing:.08em;color:var(--dim);margin:10px 0 6px">Mode</h3>
+      <div class="seg" id="modeSeg">
+        <button data-mode="hotseat" class="on">Hot-seat (2 players)</button>
+        <button data-mode="bot">Versus Focus Bot</button>
+      </div>
+      <p class="hint" id="modeHint" style="margin-top:6px"></p>
+    </div>
+
+    <div class="picker t0" id="pick0"></div>
+    <div class="picker t1" id="pick1"></div>
+
+    <div class="setupfoot">
+      <button class="tbtn pri" id="startBtn">Start match</button>
+      <button class="tbtn" id="cfgBtnSetup">Config</button>
+      <button class="tbtn" id="mirrorBtn">Copy Team A → B</button>
+    </div>
+    <p class="hint">Engine is exposed on <code>window.TT</code>. <code>TT.selfTest()</code> runs the
+      damage/log assertions in the console.</p>
+  </section>
+
+  <!-- ============================================================ GAME -->
+  <section id="game" class="screen">
+    <div id="top">
+      <span class="rd" id="roundLbl">Round 1</span>
+      <span class="ph" id="phaseLbl"></span>
+      <button class="tbtn" id="cfgBtn">Config</button>
+      <button class="tbtn" id="quitBtn">New</button>
+    </div>
+
+    <div id="board"></div>
+
+    <div id="abar"></div>
+
+    <div id="logwrap">
+      <div id="loghead">
+        <span>Combat log</span>
+        <span style="flex:1"></span>
+        <button id="logToggle">hide</button>
+      </div>
+      <div id="log"></div>
+    </div>
+  </section>
+</div>
+
+<!-- ============================================================= CONFIG -->
+<aside id="cfg">
+  <h2>Config <span style="flex:1"></span><button class="tbtn" id="cfgClose">Close</button></h2>
+  <div id="cfgbody"></div>
+  <div id="cfgnote">Changes are pending — they apply from the next round.</div>
+  <div class="cfgfoot">
+    <button class="tbtn" id="resetCfg">Reset to defaults</button>
+    <button class="tbtn" id="rematchBtn">Rematch, same teams</button>
+  </div>
+</aside>
+
+<!-- ============================================================ OVERLAY -->
+<div id="ov"><div class="box" id="ovBox"></div></div>
+
+<script>
+"use strict";
+/* ==================================================================== *
+ *  1. DATA MODEL, DAMAGE CALCULATION, COMBAT LOG                       *
+ *     Pure engine. No DOM. Verifiable from the console via window.TT.  *
+ * ==================================================================== */
+
+const CLASS_LIST = ["Fighter","Mage","Tank","Healer","Rogue"];
+
+const CLASS_INFO = {
+  Fighter:{hp:45,speed:6, dmg:12,color:"#c0563a",note:"Attack."},
+  Mage:   {hp:20,speed:7, dmg:18,color:"#7c58e0",note:"Attack."},
+  Tank:   {hp:65,speed:2, dmg:9, color:"#3d7fa8",note:"Attack or Guard."},
+  Healer: {hp:35,speed:5, dmg:4, color:"#2f9e63",note:"Attack or Mend."},
+  Rogue:  {hp:25,speed:10,dmg:0, color:"#a8912f",note:"Status effects only."}
+};
+
+const EFFECTS = {
+  expose :{label:"Expose", short:"EXP", cls:"exp"},
+  weaken :{label:"Weaken", short:"WKN", cls:"wkn"},
+  silence:{label:"Silence",short:"SIL", cls:"sil"}
+};
+
+function defaultConfig(){
+  const stats = {};
+  for(const c of CLASS_LIST) stats[c] = {hp:CLASS_INFO[c].hp, speed:CLASS_INFO[c].speed, dmg:CLASS_INFO[c].dmg};
+  return {
+    stats,
+    TANK_GUARD_ENABLED:true,
+    TANK_GUARD_COOLDOWN:0,
+    TANK_DAMAGE_REDUCTION:3,
+    HEALER_CHARGES:6,
+    MEND_AMOUNT:12,
+    ROGUE_DODGE_CHARGES:5,
+    EXPOSE_BONUS:5,
+    WEAKEN_REDUCTION:5,
+    SILENCE_COOLDOWN:3,
+    ESCALATION_ENABLED:false,
+    ESCALATION_START_ROUND:8,
+    ESCALATION_PER_ROUND:2
+  };
+}
+const clone = o => JSON.parse(JSON.stringify(o));
+
+/* ------------------------------------------------------------ creation */
+
+function makeTeam(G, classes, team){
+  const counts = {};
+  for(const c of classes) counts[c] = (counts[c]||0)+1;
+  const seen = {};
+  return classes.map(cls=>{
+    seen[cls] = (seen[cls]||0)+1;
+    const st = G.cfg.stats[cls];
+    const c = {
+      id: G._nextId++,
+      team, cls,
+      label: counts[cls] > 1 ? cls+" "+seen[cls] : cls,
+      maxHp: st.hp, hp: st.hp, speed: st.speed, dmg: st.dmg,
+      alive:true,
+      mendSpent:0,        // Healer
+      dodgeSpent:0,       // Rogue
+      guardReady:1,       // round number from which Guard may be used again
+      silenceReady:1,     // round number from which Silence may be used again
+      statuses:{},        // effect -> round it expires at the end of
+      guardedBy:null      // per-round: id of the Tank absorbing hits aimed here
+    };
+    c.name = (team===0?"A ":"B ") + c.label;
+    return c;
+  });
+}
+
+/**
+ * newGame(teamAClasses, teamBClasses, opts)
+ *   opts.cfg  - config object (cloned). Defaults to defaultConfig().
+ *   opts.mode - "hotseat" | "bot"
+ *   opts.coin - 0 or 1 to force the round-1 tiebreak coin flip (tests).
+ */
+function newGame(a, b, opts){
+  opts = opts || {};
+  const G = {
+    _nextId:1,
+    cfg: opts.cfg ? clone(opts.cfg) : defaultConfig(),
+    pendingCfg:null,
+    mode: opts.mode || "hotseat",
+    round:1,
+    phase:"assign",        // assign | gameover
+    turnTeam:0,            // team currently assigning
+    actions:{},            // charId -> action
+    log:[],
+    over:false, winner:null,
+    teamClasses:[a.slice(), b.slice()],
+    ui:{sel:null, pending:null, order:[]}
+  };
+  G.teams = [makeTeam(G,a,0), makeTeam(G,b,1)];
+  G.chars = G.teams[0].concat(G.teams[1]);
+  const coin = (opts.coin===0||opts.coin===1) ? opts.coin : (Math.random()<0.5?0:1);
+  G.tieFavour = coin;      // team that wins Speed ties this round
+  say(G,"Match start. "+G.teams[0].map(c=>c.cls).join(", ")+"  vs  "+G.teams[1].map(c=>c.cls).join(", ")+".","sys");
+  say(G,"Coin flip for round 1 Speed ties: Team "+(coin===0?"A":"B")+" wins ties.","sys");
+  return G;
+}
+
+/* ----------------------------------------------------------------- log */
+function say(G, text, kind){ G.log.push({round:G.round, text, kind:kind||"l"}); }
+function logLines(G){ return G.log.map(e=>e.text); }
+
+/* ------------------------------------------------------------- helpers */
+const byId    = (G,id)=>G.chars.find(c=>c.id===id);
+const living  = (G,t)=>G.teams[t].filter(c=>c.alive);
+const teamDead= (G,t)=>living(G,t).length===0;
+const hasStatus=(c,e)=>c.statuses[e]!==undefined;
+const mendLeft =(G,c)=>Math.max(0, G.cfg.HEALER_CHARGES - c.mendSpent);
+const dodgeLeft=(G,c)=>Math.max(0, G.cfg.ROGUE_DODGE_CHARGES - c.dodgeSpent);
+const guardReady=(G,c)=>G.cfg.TANK_GUARD_ENABLED && c.guardReady<=G.round && !hasStatus(c,"silence");
+const silenceReady=(G,c)=>c.silenceReady<=G.round;
+
+function escalation(G){
+  const cfg=G.cfg;
+  if(!cfg.ESCALATION_ENABLED || G.round < cfg.ESCALATION_START_ROUND) return 0;
+  return (G.round - cfg.ESCALATION_START_ROUND + 1) * cfg.ESCALATION_PER_ROUND;
+}
+
+/** Which actions a class may take. Used by both the UI and validation. */
+function actionsFor(G,c){
+  const out=[];
+  if(c.cls!=="Rogue") out.push({type:"attack", label:"Attack", targets:"enemy"});
+  if(c.cls==="Tank"){
+    out.push({type:"guard", label:"Guard", targets:"ally",
+      disabled: !G.cfg.TANK_GUARD_ENABLED ? "Guard disabled"
+              : hasStatus(c,"silence") ? "Silenced"
+              : c.guardReady>G.round ? "Cooldown "+(c.guardReady-G.round) : null});
+  }
+  if(c.cls==="Healer"){
+    out.push({type:"mend", label:"Mend", targets:"ally",
+      disabled: hasStatus(c,"silence") ? "Silenced"
+              : mendLeft(G,c)<=0 ? "No charges" : null});
+  }
+  if(c.cls==="Rogue"){
+    for(const e of ["expose","weaken","silence"]){
+      out.push({type:"status", effect:e, label:EFFECTS[e].label, targets:"enemy",
+        disabled: e==="silence" && !silenceReady(G,c) ? "Cooldown "+(c.silenceReady-G.round) : null});
+    }
+  }
+  return out;
+}
+
+/* -------------------------------------------------------- assign / undo */
+function assign(G, charId, action){
+  G.actions[charId] = action;
+  const i = G.ui.order.indexOf(charId);
+  if(i>=0) G.ui.order.splice(i,1);
+  G.ui.order.push(charId);
+}
+function undo(G){
+  const id = G.ui.order.pop();
+  if(id!==undefined) delete G.actions[id];
+  return id;
+}
+function allAssigned(G, team){
+  return living(G,team).every(c=>G.actions[c.id]);
+}
+
+/* ================================================================= *
+ *  DAMAGE                                                           *
+ *  Order: base (+escalation), -Weaken, +Expose, -Tank reduction.    *
+ *  Floor of 0. Entirely deterministic.                              *
+ * ================================================================= */
+function computeDamage(G, attacker, recipient){
+  const cfg=G.cfg, parts=[];
+  let d = attacker.dmg;
+  parts.push(attacker.dmg+" base");
+  const esc = escalation(G);
+  if(esc>0){ d += esc; parts.push("+"+esc+" Escalation"); }
+  if(hasStatus(attacker,"weaken")){ d -= cfg.WEAKEN_REDUCTION; parts.push("-"+cfg.WEAKEN_REDUCTION+" Weaken"); }
+  if(hasStatus(recipient,"expose")){ d += cfg.EXPOSE_BONUS; parts.push("+"+cfg.EXPOSE_BONUS+" Expose"); }
+  if(recipient.cls==="Tank"){ d -= cfg.TANK_DAMAGE_REDUCTION; parts.push("-"+cfg.TANK_DAMAGE_REDUCTION+" Tank"); }
+  if(d<0) d=0;
+  return {dmg:d, parts:parts.join(" ")};
+}
+
+function kill(G,c){
+  if(c.alive && c.hp<=0){ c.alive=false; c.guardedBy=null; say(G, c.name+" is dead.","death"); }
+}
+
+function doAttack(G, attacker, aimed){
+  if(!aimed.alive){
+    say(G, attacker.name+" attacks "+aimed.name+" — target already dead, attack wasted.","miss");
+    return;
+  }
+  /* Dodge is checked on the character the attack is AIMED at, before any
+     Guard redirect: every attack aimed at the Rogue spends a charge. */
+  if(aimed.cls==="Rogue" && dodgeLeft(G,aimed)>0){
+    const before = dodgeLeft(G,aimed);
+    aimed.dodgeSpent++;
+    say(G, attacker.name+" attacks "+aimed.name+" — dodged for 0. Dodge charges "+before+" → "+(before-1)+".","miss");
+    return;
+  }
+  let recipient = aimed, redirect = false;
+  if(aimed.guardedBy!==null){
+    const g = byId(G, aimed.guardedBy);
+    if(g && g.alive && g.id!==aimed.id){ recipient = g; redirect = true; }
+  }
+  const {dmg,parts} = computeDamage(G, attacker, recipient);
+  const before = recipient.hp;
+  recipient.hp = Math.max(0, recipient.hp - dmg);
+  say(G, attacker.name+" attacks "+aimed.name
+      + (redirect ? " — Guard redirects to "+recipient.name : "")
+      + " for "+dmg+" ("+parts+"). "+recipient.name+" "+before+" → "+recipient.hp+".");
+  kill(G,recipient);
+}
+
+function doMend(G, healer, target){
+  if(hasStatus(healer,"silence")){ say(G, healer.name+" is Silenced and cannot Mend.","miss"); return; }
+  if(mendLeft(G,healer)<=0){ say(G, healer.name+" has no Mend charges left.","miss"); return; }
+  if(!target.alive){ say(G, healer.name+" mends "+target.name+" — target already dead, no charge spent.","miss"); return; }
+  const before = target.hp;
+  const healed = Math.min(G.cfg.MEND_AMOUNT, target.maxHp - target.hp);
+  target.hp += healed;
+  const cb = mendLeft(G,healer); healer.mendSpent++;
+  say(G, healer.name+" mends "+target.name+" for "+healed
+      + (healed<G.cfg.MEND_AMOUNT ? " ("+G.cfg.MEND_AMOUNT+" attempted, capped at max HP)" : "")
+      + ". "+target.name+" "+before+" → "+target.hp+". Mend charges "+cb+" → "+(cb-1)+".","heal");
+}
+
+function doGuard(G, tank, target){
+  if(!G.cfg.TANK_GUARD_ENABLED){ say(G, tank.name+" cannot Guard — Guard is disabled.","miss"); return; }
+  if(hasStatus(tank,"silence")){ say(G, tank.name+" is Silenced and cannot Guard.","miss"); return; }
+  if(tank.guardReady>G.round){ say(G, tank.name+" cannot Guard — on cooldown for "+(tank.guardReady-G.round)+" more round(s).","miss"); return; }
+  if(!target.alive){ say(G, tank.name+" guards "+target.name+" — target already dead, Guard wasted.","miss"); return; }
+  if(target.guardedBy!==null){ say(G, tank.name+" guards "+target.name+" — already guarded, no effect.","miss"); return; }
+  target.guardedBy = tank.id;
+  tank.guardReady = G.round + G.cfg.TANK_GUARD_COOLDOWN + 1;
+  say(G, tank.name+" guards "+target.name+" — damage aimed at "+target.name+" this round hits "+tank.name+" instead.");
+}
+
+function doStatus(G, rogue, target, effect){
+  if(effect==="silence" && !silenceReady(G,rogue)){
+    say(G, rogue.name+" cannot Silence — on cooldown for "+(rogue.silenceReady-G.round)+" more round(s).","miss"); return;
+  }
+  if(!target.alive){ say(G, rogue.name+" targets "+target.name+" — target already dead, no effect.","miss"); return; }
+  target.statuses[effect] = G.round + 1;   // expires at the end of the next round
+  if(effect==="silence") rogue.silenceReady = G.round + G.cfg.SILENCE_COOLDOWN + 1;
+  say(G, rogue.name+" applies "+EFFECTS[effect].label+" to "+target.name+" until the end of round "+(G.round+1)+".");
+}
+
+/* ------------------------------------------------------------ ordering */
+function resolutionOrder(G){
+  const entries=[];
+  for(const c of G.chars){
+    if(!c.alive) continue;
+    const a = G.actions[c.id];
+    if(a) entries.push({c,a});
+  }
+  entries.sort((x,y)=>{
+    const dx = x.a.type==="guard"?0:1, dy = y.a.type==="guard"?0:1;
+    if(dx!==dy) return dx-dy;                                   // defensive first
+    if(y.c.speed!==x.c.speed) return y.c.speed - x.c.speed;     // then Speed desc
+    const tx = x.c.team===G.tieFavour?0:1, ty = y.c.team===G.tieFavour?0:1;
+    if(tx!==ty) return tx-ty;                                   // then the tie favour
+    return x.c.id - y.c.id;                                     // stable
+  });
+  return entries;
+}
+
+/* ------------------------------------------------------------- resolve */
+function resolveRound(G){
+  if(G.over) return;
+  say(G, "— Round "+G.round+" —","round");
+  for(const c of G.chars) c.guardedBy=null;
+
+  const order = resolutionOrder(G);
+  let firstActed=null;
+
+  for(const e of order){
+    const c=e.c, a=e.a;
+    if(!c.alive){ say(G, c.name+" died before acting.","miss"); continue; }
+    if(firstActed===null) firstActed = c.team;
+    const t = a.targetId!==undefined ? byId(G,a.targetId) : null;
+    if(a.type==="attack") doAttack(G,c,t);
+    else if(a.type==="mend") doMend(G,c,t);
+    else if(a.type==="guard") doGuard(G,c,t);
+    else if(a.type==="status") doStatus(G,c,t,a.effect);
+    if(teamDead(G,0)||teamDead(G,1)) break;
+  }
+
+  /* end of round housekeeping: Guard lasts one round, statuses expire on schedule */
+  for(const c of G.chars){
+    c.guardedBy = null;
+    for(const k of Object.keys(c.statuses)) if(c.statuses[k] <= G.round) delete c.statuses[k];
+  }
+  if(firstActed!==null) G.tieFavour = 1-firstActed;
+
+  G.actions = {};
+  G.ui = {sel:null, pending:null, order:[]};
+
+  const dead0=teamDead(G,0), dead1=teamDead(G,1);
+  if(dead0||dead1){
+    G.over=true; G.phase="gameover";
+    G.winner = dead0 && dead1 ? null : (dead0?1:0);
+    say(G, G.winner===null ? "Both teams wiped out in round "+G.round+" — draw."
+        : "Team "+(G.winner===0?"A":"B")+" wins in "+G.round+" rounds.","win");
+    return;
+  }
+
+  G.round++;
+  G.turnTeam=0;
+  if(G.pendingCfg){ applyConfig(G, G.pendingCfg); G.pendingCfg=null; }
+  say(G, "Round "+G.round+": Team "+(G.tieFavour===0?"A":"B")+" wins Speed ties.","sys");
+}
+
+/* --------------------------------------------------- config application */
+function applyConfig(G, cfg){
+  G.cfg = clone(cfg);
+  for(const c of G.chars){
+    const st = G.cfg.stats[c.cls];
+    c.maxHp = st.hp;
+    c.hp = Math.min(c.hp, c.maxHp);
+    c.speed = st.speed;
+    c.dmg = st.dmg;
+    if(c.hp<=0) kill(G,c);
+  }
+  say(G, "Config changes applied.","sys");
+}
+
+/* ==================================================================== *
+ *  6. FOCUS BOT                                                        *
+ *     Always attacks the enemy Healer, then the enemy Mage, then the    *
+ *     lowest current HP. Guards its own Healer when it can. Mends when  *
+ *     any ally is below half HP.                                       *
+ * ==================================================================== */
+function focusTarget(G, team){
+  const foes = living(G, 1-team);
+  if(!foes.length) return null;
+  return foes.find(c=>c.cls==="Healer")
+      || foes.find(c=>c.cls==="Mage")
+      || foes.slice().sort((a,b)=>a.hp-b.hp || a.id-b.id)[0];
+}
+function botAssign(G, team){
+  const allies = living(G, team);
+  const focus = focusTarget(G, team);
+  for(const c of allies){
+    if(c.cls==="Tank"){
+      const healer = allies.find(a=>a.cls==="Healer");
+      if(healer && guardReady(G,c)){ assign(G,c.id,{type:"guard", targetId:healer.id}); continue; }
+    }
+    if(c.cls==="Healer"){
+      const hurt = allies.filter(a=>a.hp < a.maxHp/2).sort((a,b)=>a.hp-b.hp || a.id-b.id)[0];
+      if(hurt && mendLeft(G,c)>0 && !hasStatus(c,"silence")){ assign(G,c.id,{type:"mend", targetId:hurt.id}); continue; }
+    }
+    if(c.cls==="Rogue"){
+      assign(G,c.id,{type:"status", effect:"expose", targetId:focus.id}); continue;
+    }
+    assign(G,c.id,{type:"attack", targetId:focus.id});
+  }
+}
+
+/* ==================================================================== *
+ *  SELF TEST — run TT.selfTest() in the console.                       *
+ * ==================================================================== */
+function selfTest(verbose){
+  const res=[]; let ok=0;
+  const check=(name,cond,extra)=>{ res.push((cond?"PASS":"FAIL")+"  "+name+(cond?"":"   "+(extra||""))); if(cond) ok++; };
+  const g=(a,b,cfg)=>newGame(a,b,{coin:0,cfg:cfg});
+  const at=(G,t,i)=>G.teams[t][i];
+
+  // 1. plain damage, tank reduction, resolution completes
+  {
+    const G=g(["Fighter","Mage","Tank","Healer"],["Fighter","Mage","Tank","Healer"]);
+    assign(G,at(G,0,0).id,{type:"attack",targetId:at(G,1,0).id});   // F -> F : 12
+    assign(G,at(G,0,1).id,{type:"attack",targetId:at(G,1,2).id});   // M -> T : 18-3=15
+    assign(G,at(G,0,2).id,{type:"attack",targetId:at(G,1,1).id});   // T -> M : 9
+    assign(G,at(G,0,3).id,{type:"attack",targetId:at(G,1,3).id});   // H -> H : 4
+    for(let i=0;i<4;i++) assign(G,at(G,1,i).id,{type:"attack",targetId:at(G,0,0).id}); // 12+18+9+4=43
+    resolveRound(G);
+    check("Fighter deals 12",           at(G,1,0).hp===33, at(G,1,0).hp);
+    check("Tank reduction 18-3=15",     at(G,1,2).hp===50, at(G,1,2).hp);
+    check("Tank deals 9",               at(G,1,1).hp===11, at(G,1,1).hp);
+    check("Healer deals 4",             at(G,1,3).hp===31, at(G,1,3).hp);
+    check("focus 43 on one Fighter",    at(G,0,0).hp===2,  at(G,0,0).hp);
+    check("round advanced",             G.round===2, G.round);
+  }
+  // 2. dodge
+  {
+    const G=g(["Fighter","Fighter","Fighter","Fighter"],["Rogue","Fighter","Fighter","Fighter"]);
+    assign(G,at(G,0,0).id,{type:"attack",targetId:at(G,1,0).id});
+    for(let i=1;i<4;i++) assign(G,at(G,0,i).id,{type:"attack",targetId:at(G,1,1).id});
+    assign(G,at(G,1,0).id,{type:"status",effect:"weaken",targetId:at(G,0,3).id});
+    for(let i=1;i<4;i++) assign(G,at(G,1,i).id,{type:"attack",targetId:at(G,0,1).id});
+    resolveRound(G);
+    check("Rogue dodges for 0",  at(G,1,0).hp===25, at(G,1,0).hp);
+    check("dodge charge spent",  dodgeLeft(G,at(G,1,0))===4, dodgeLeft(G,at(G,1,0)));
+  }
+  // 3. guard redirect + tank reduction on absorbed damage
+  {
+    const G=g(["Fighter","Fighter","Fighter","Fighter"],["Tank","Healer","Fighter","Fighter"]);
+    assign(G,at(G,0,0).id,{type:"attack",targetId:at(G,1,1).id});   // aimed at guarded Healer
+    for(let i=1;i<4;i++) assign(G,at(G,0,i).id,{type:"attack",targetId:at(G,1,2).id});
+    assign(G,at(G,1,0).id,{type:"guard",targetId:at(G,1,1).id});
+    assign(G,at(G,1,1).id,{type:"attack",targetId:at(G,0,0).id});
+    for(let i=2;i<4;i++) assign(G,at(G,1,i).id,{type:"attack",targetId:at(G,0,0).id});
+    resolveRound(G);
+    check("guarded ally untouched", at(G,1,1).hp===35, at(G,1,1).hp);
+    check("tank absorbs 12-3=9",    at(G,1,0).hp===56, at(G,1,0).hp);
+  }
+  // 4. expose (+5) and weaken (-5), kept on separate attackers so they do not overlap
+  {
+    const G=g(["Rogue","Fighter","Fighter","Fighter"],["Rogue","Fighter","Fighter","Fighter"]);
+    assign(G,at(G,0,0).id,{type:"status",effect:"expose",targetId:at(G,1,1).id});
+    assign(G,at(G,0,1).id,{type:"attack",targetId:at(G,1,1).id});   // exposed target: 12+5 = 17
+    assign(G,at(G,0,2).id,{type:"attack",targetId:at(G,1,3).id});   // weakened attacker: 12-5 = 7
+    assign(G,at(G,0,3).id,{type:"attack",targetId:at(G,1,2).id});
+    assign(G,at(G,1,0).id,{type:"status",effect:"weaken",targetId:at(G,0,2).id});
+    for(let i=1;i<4;i++) assign(G,at(G,1,i).id,{type:"attack",targetId:at(G,0,1).id});
+    resolveRound(G);
+    check("Expose adds 5 (17 dealt)",  at(G,1,1).hp===45-17, at(G,1,1).hp);
+    check("Weaken cuts 5 (7 dealt)",   at(G,1,3).hp===45-7,  at(G,1,3).hp);
+    check("statuses last into next round", hasStatus(at(G,1,1),"expose")===true);
+  }
+  // 4b. weaken isolated: Healer (4 dmg) weakened attacks a Fighter -> floor of 0
+  {
+    const G=g(["Healer","Fighter","Fighter","Fighter"],["Rogue","Fighter","Fighter","Fighter"]);
+    assign(G,at(G,0,0).id,{type:"attack",targetId:at(G,1,1).id});
+    for(let i=1;i<4;i++) assign(G,at(G,0,i).id,{type:"attack",targetId:at(G,1,2).id});
+    assign(G,at(G,1,0).id,{type:"status",effect:"weaken",targetId:at(G,0,0).id});
+    for(let i=1;i<4;i++) assign(G,at(G,1,i).id,{type:"attack",targetId:at(G,0,1).id});
+    resolveRound(G);
+    check("damage floors at 0", at(G,1,1).hp===45, at(G,1,1).hp);
+  }
+  // 5. mend caps at max HP and spends a charge
+  {
+    const G=g(["Healer","Fighter","Fighter","Fighter"],["Fighter","Fighter","Fighter","Fighter"]);
+    at(G,0,1).hp = 40;                                  // 5 missing, mend 12 -> heals 5
+    assign(G,at(G,0,0).id,{type:"mend",targetId:at(G,0,1).id});
+    for(let i=1;i<4;i++) assign(G,at(G,0,i).id,{type:"attack",targetId:at(G,1,0).id});
+    for(let i=0;i<4;i++) assign(G,at(G,1,i).id,{type:"attack",targetId:at(G,0,3).id});
+    resolveRound(G);
+    check("mend cannot exceed max HP", at(G,0,1).hp===45, at(G,0,1).hp);
+    check("mend charge spent",         mendLeft(G,at(G,0,0))===5, mendLeft(G,at(G,0,0)));
+  }
+  // 6. a character that dies before acting does not act
+  {
+    const G=g(["Mage","Mage","Mage","Mage"],["Mage","Mage","Mage","Mage"]); // coin 0 -> A wins ties
+    assign(G,at(G,0,0).id,{type:"attack",targetId:at(G,1,0).id});   // 20 -> 2
+    assign(G,at(G,0,1).id,{type:"attack",targetId:at(G,1,0).id});   // 2  -> 0 dead
+    assign(G,at(G,0,2).id,{type:"attack",targetId:at(G,1,3).id});
+    assign(G,at(G,0,3).id,{type:"attack",targetId:at(G,1,3).id});
+    assign(G,at(G,1,0).id,{type:"attack",targetId:at(G,0,0).id});   // never resolves
+    for(let i=1;i<4;i++) assign(G,at(G,1,i).id,{type:"attack",targetId:at(G,0,3).id});
+    resolveRound(G);
+    check("dead character does not act", at(G,0,0).hp===20, at(G,0,0).hp);
+    check("tie favour flipped to B",     G.tieFavour===1, G.tieFavour);
+  }
+  // 7. determinism: identical inputs, identical log
+  {
+    const run=()=>{
+      const G=g(["Fighter","Mage","Tank","Healer"],["Rogue","Mage","Tank","Healer"]);
+      for(let r=0;r<3 && !G.over;r++){ botAssign(G,0); botAssign(G,1); resolveRound(G); }
+      return logLines(G).join("\n");
+    };
+    check("same inputs, same log", run()===run());
+  }
+  // 8. victory ends the match
+  {
+    const cfg=defaultConfig(); cfg.stats.Mage.dmg=100;
+    const G=g(["Mage","Mage","Mage","Mage"],["Mage","Mage","Mage","Mage"],cfg);
+    for(let i=0;i<4;i++){
+      assign(G,at(G,0,i).id,{type:"attack",targetId:at(G,1,i).id});
+      assign(G,at(G,1,i).id,{type:"attack",targetId:at(G,0,i).id});
+    }
+    resolveRound(G);
+    check("match ends on a wipe", G.over===true && G.winner===0, G.winner);
+  }
+
+  const line = "selfTest: "+ok+"/"+res.length+" passed";
+  if(verbose!==false) { res.forEach(r=>console.log(r)); }
+  console.log(line);
+  return {passed:ok, total:res.length, results:res};
+}
+
+window.TT = {
+  CLASS_LIST, CLASS_INFO, EFFECTS, defaultConfig,
+  newGame, assign, undo, allAssigned, actionsFor,
+  computeDamage, resolveRound, resolutionOrder, applyConfig,
+  botAssign, focusTarget, logLines, selfTest,
+  living, mendLeft, dodgeLeft, escalation,
+  get game(){ return G; }
+};
+
+/* ==================================================================== *
+ *  2-5. INTERFACE: team select, board, assignment, round loop, config   *
+ * ==================================================================== */
+
+let G = null;                      // live game
+let setupState = {
+  mode:"hotseat",
+  teams:[[],[]],
+  cfg: defaultConfig()
+};
+
+const $  = s=>document.querySelector(s);
+const el = (tag,cls,txt)=>{ const e=document.createElement(tag); if(cls)e.className=cls; if(txt!==undefined)e.textContent=txt; return e; };
+
+/* ------------------------------------------------------------- 2. setup */
+function renderSetup(){
+  $("#modeHint").textContent = setupState.mode==="hotseat"
+    ? "Two players share the device. Player B's screen never shows Player A's choices before both are locked."
+    : "You play Team A. The Focus Bot plays Team B: it always attacks the enemy Healer, then the Mage, then the lowest HP.";
+  for(const b of $("#modeSeg").children) b.classList.toggle("on", b.dataset.mode===setupState.mode);
+
+  for(const t of [0,1]){
+    const host = $("#pick"+t); host.innerHTML="";
+    const head = el("div","ph");
+    const nm = el("span","nm", "Team "+(t===0?"A":"B") + (setupState.mode==="bot" ? (t===0?" (you)":" (Focus Bot)") : ""));
+    head.appendChild(nm);
+    head.appendChild(el("span","ct", setupState.teams[t].length+"/4 chosen — duplicates allowed"));
+    host.appendChild(head);
+
+    const slots = el("div","slots");
+    for(let i=0;i<4;i++){
+      const cls = setupState.teams[t][i];
+      const s = el("button","slot"+(cls?" filled":""));
+      if(cls){
+        s.style.borderColor = CLASS_INFO[cls].color;
+        s.appendChild(el("span",null,cls));
+        s.appendChild(el("span","x","✕"));
+        s.onclick=()=>{ setupState.teams[t].splice(i,1); renderSetup(); };
+      } else { s.textContent="empty"; s.disabled=true; }
+      slots.appendChild(s);
+    }
+    host.appendChild(slots);
+
+    const btns = el("div","classbtns");
+    for(const cls of CLASS_LIST){
+      const b = el("button","cbtn");
+      const d = el("span","dot"); d.style.background=CLASS_INFO[cls].color;
+      b.appendChild(d);
+      b.appendChild(el("span",null,cls));
+      const st = setupState.cfg.stats[cls];
+      b.appendChild(el("span",null,"  "+st.hp+"hp / spd "+st.speed+" / "+st.dmg+"dmg"));
+      b.querySelector("span:last-child").style.cssText="font-size:10px;color:var(--dim)";
+      b.disabled = setupState.teams[t].length>=4;
+      b.onclick=()=>{ setupState.teams[t].push(cls); renderSetup(); };
+      btns.appendChild(b);
+    }
+    host.appendChild(btns);
+  }
+  $("#startBtn").disabled = setupState.teams[0].length!==4 || setupState.teams[1].length!==4;
+}
+
+/* --------------------------------------------------------- 3/4. board */
+function assigningTeam(){ return G.turnTeam; }
+
+function actionSummary(a){
+  if(!a) return null;
+  const t = a.targetId!==undefined ? byId(G,a.targetId) : null;
+  if(a.type==="attack") return "Attack → "+t.name;
+  if(a.type==="mend")   return "Mend → "+t.name;
+  if(a.type==="guard")  return "Guard → "+t.name;
+  if(a.type==="status") return EFFECTS[a.effect].label+" → "+t.name;
+  return "";
+}
+
+function validTargetIds(){
+  const p = G.ui.pending;
+  if(!p) return null;
+  const c = byId(G, G.ui.sel);
+  const side = p.targets==="ally" ? c.team : 1-c.team;
+  return living(G, side).map(x=>x.id);
+}
+
+function renderBoard(){
+  const board = $("#board"); board.innerHTML="";
+  const tgts = validTargetIds();
+  const turn = assigningTeam();
+  for(const t of [0,1]){
+    if(t===1){ const v=el("div","vs","VS"); board.appendChild(v); }
+    const wrap = el("div","team t"+t);
+    wrap.appendChild(el("div","tlabel","Team "+(t===0?"A":"B")
+      + (G.mode==="bot" ? (t===0?" — you":" — Focus Bot") : "")));
+    const cards = el("div","cards");
+    for(const c of G.teams[t]) cards.appendChild(renderCard(c, tgts, turn));
+    wrap.appendChild(cards);
+    board.appendChild(wrap);
+  }
+}
+
+function renderCard(c, tgts, turn){
+  const card = el("button","card");
+  card.style.background = "linear-gradient(180deg,"+CLASS_INFO[c.cls].color+"22,#1b1e26 55%)";
+  const strip = el("div","strip"); strip.style.background = c.team===0?"var(--a)":"var(--b)";
+  card.appendChild(strip);
+  card.appendChild(el("div","cn", c.label));
+  card.appendChild(el("div","cls", "spd "+c.speed+" · "+c.dmg+" dmg"));
+
+  const pct = c.maxHp>0 ? Math.max(0,c.hp/c.maxHp) : 0;
+  card.appendChild(el("div","hpn", c.hp+" / "+c.maxHp));
+  const bar = el("div","hpbar"+(pct<=0.25?" low":pct<=0.5?" mid":""));
+  const fill = el("i"); fill.style.width = (pct*100)+"%";
+  bar.appendChild(fill); card.appendChild(bar);
+
+  const meta=[];
+  if(c.cls==="Healer") meta.push("Mend "+mendLeft(G,c)+"/"+G.cfg.HEALER_CHARGES);
+  if(c.cls==="Rogue")  meta.push("Dodge "+dodgeLeft(G,c)+"/"+G.cfg.ROGUE_DODGE_CHARGES);
+  if(c.cls==="Tank"){
+    meta.push("DR "+G.cfg.TANK_DAMAGE_REDUCTION);
+    if(!G.cfg.TANK_GUARD_ENABLED) meta.push("Guard off");
+    else if(c.guardReady>G.round) meta.push("Guard CD "+(c.guardReady-G.round));
+    else meta.push("Guard ready");
+  }
+  if(c.cls==="Rogue" && !silenceReady(G,c)) meta.push("Silence CD "+(c.silenceReady-G.round));
+  if(meta.length) card.appendChild(el("div","meta", meta.join(" · ")));
+
+  const badges = el("div","badges");
+  for(const k of Object.keys(c.statuses)){
+    const b = el("span","bdg "+EFFECTS[k].cls, EFFECTS[k].label);
+    badges.appendChild(b);
+  }
+  if(c.guardedBy!==null){ badges.appendChild(el("span","bdg grd","Guarded")); }
+  if(badges.children.length) card.appendChild(badges);
+
+  /* Hot-seat secrecy: only the assigning team's own orders are ever drawn. */
+  const a = G.actions[c.id];
+  if(a && c.team===turn && G.phase==="assign") card.appendChild(el("div","act", actionSummary(a)));
+  else if(a && c.team!==turn && G.phase==="assign") card.appendChild(el("div","act","orders locked"));
+
+  if(!c.alive) card.classList.add("dead");
+  if(G.ui.sel===c.id) card.classList.add("sel");
+
+  const selectable = G.phase==="assign" && c.alive && c.team===turn && !G.ui.pending
+                     && !(G.mode==="bot" && turn===1);
+  const targetable = tgts && tgts.indexOf(c.id)>=0;
+  if(targetable) card.classList.add("tgt");
+  if(selectable) card.classList.add("mine");
+
+  card.onclick = ()=>{
+    if(targetable){ chooseTarget(c.id); return; }
+    if(selectable){ G.ui.sel = (G.ui.sel===c.id? null : c.id); G.ui.pending=null; render(); }
+  };
+  return card;
+}
+
+/* ------------------------------------------------------- assignment bar */
+function renderActionBar(){
+  const bar = $("#abar"); bar.innerHTML="";
+  if(G.phase==="gameover"){
+    bar.appendChild(el("span","prompt","Match over."));
+    const b=el("button","act-btn","Show result"); b.onclick=showVictory; bar.appendChild(b);
+    return;
+  }
+  const turn = assigningTeam();
+  const sel = G.ui.sel!==null ? byId(G,G.ui.sel) : null;
+
+  if(G.ui.pending){
+    const p=G.ui.pending;
+    bar.appendChild(el("span","prompt", sel.label+" — "+p.label+": choose a "+(p.targets==="ally"?"friendly":"enemy")+" target."));
+    const cancel = el("button","act-btn","Cancel");
+    cancel.onclick=()=>{ G.ui.pending=null; render(); };
+    bar.appendChild(cancel);
+    return;
+  }
+
+  if(sel){
+    bar.appendChild(el("span","prompt", sel.name+" — choose an action:"));
+    for(const a of actionsFor(G,sel)){
+      const b = el("button","act-btn", a.label + (a.disabled? " ("+a.disabled+")" : ""));
+      b.disabled = !!a.disabled;
+      b.onclick = ()=>{ G.ui.pending = a; render(); };
+      bar.appendChild(b);
+    }
+    const back = el("button","act-btn","Back");
+    back.onclick=()=>{ G.ui.sel=null; render(); };
+    bar.appendChild(back);
+  } else {
+    const n = living(G,turn).filter(c=>G.actions[c.id]).length;
+    bar.appendChild(el("span","prompt",
+      "Player "+(turn===0?"A":"B")+" — tap one of your characters. "+n+"/"+living(G,turn).length+" assigned."));
+  }
+
+  const u = el("button","act-btn","Undo");
+  u.disabled = G.ui.order.length===0;
+  u.onclick = ()=>{ undo(G); G.ui.sel=null; G.ui.pending=null; render(); };
+  bar.appendChild(u);
+
+  const lock = el("button","act-btn","Lock in");
+  lock.style.cssText="background:var(--a);border-color:var(--a);color:#fff;font-weight:700";
+  lock.disabled = !allAssigned(G,turn);
+  lock.onclick = lockIn;
+  bar.appendChild(lock);
+}
+
+function chooseTarget(targetId){
+  const p = G.ui.pending, sel = G.ui.sel;
+  const action = p.type==="status" ? {type:"status", effect:p.effect, targetId} : {type:p.type, targetId};
+  assign(G, sel, action);
+  G.ui.sel=null; G.ui.pending=null;
+  render();
+}
+
+/* ------------------------------------------------- 4. hot-seat loop */
+function lockIn(){
+  const turn = assigningTeam();
+  if(turn===0){
+    if(G.mode==="bot"){
+      botAssign(G,1);
+      finishRound();
+    } else {
+      G.turnTeam=1; G.ui={sel:null,pending:null,order:[]};
+      showHandoff();
+    }
+  } else {
+    finishRound();
+  }
+}
+function finishRound(){
+  resolveRound(G);
+  render();
+  if(G.over) showVictory();
+}
+
+/* --------------------------------------------------------- log & top */
+function renderLog(){
+  const box = $("#log");
+  const atBottom = box.scrollTop + box.clientHeight >= box.scrollHeight - 24;
+  box.innerHTML="";
+  for(const e of G.log){
+    const d = el("div","l "+e.kind, e.text);
+    box.appendChild(d);
+  }
+  if(atBottom) box.scrollTop = box.scrollHeight;
+}
+function renderTop(){
+  $("#roundLbl").textContent = "Round "+G.round;
+  if(G.phase==="gameover"){
+    $("#phaseLbl").textContent = G.winner===null?"Draw":"Team "+(G.winner===0?"A":"B")+" wins";
+  } else {
+    const turn=assigningTeam();
+    $("#phaseLbl").textContent = (G.mode==="bot" ? "Your orders" : "Player "+(turn===0?"A":"B")+" assigning")
+      + " · ties: Team "+(G.tieFavour===0?"A":"B");
+  }
+  $("#cfgBtn").classList.toggle("warnDot", !!G.pendingCfg);
+}
+
+function render(){
+  renderTop(); renderBoard(); renderActionBar(); renderLog();
+}
+
+/* -------------------------------------------------------- 5. config UI */
+/* readCfg never mutates — rendering the panel must not mark changes pending.
+   editCfg creates the pending copy, which is committed at the next round. */
+function readCfg(){
+  if(!G) return setupState.cfg;
+  return G.pendingCfg || G.cfg;
+}
+function editCfg(){
+  if(!G) return setupState.cfg;
+  if(!G.pendingCfg) G.pendingCfg = clone(G.cfg);
+  return G.pendingCfg;
+}
+function commitCfgEdit(){
+  if(!G){ renderSetup(); }         // pre-match edits are immediate
+  else {
+    /* an edit that lands back on the live values is not a pending change */
+    if(JSON.stringify(G.pendingCfg)===JSON.stringify(G.cfg)) G.pendingCfg=null;
+    renderTop(); renderBoard();
+  }
+  renderConfig();
+}
+
+const CFG_FIELDS = [
+  ["TANK_GUARD_ENABLED","Tank Guard enabled","bool"],
+  ["TANK_GUARD_COOLDOWN","Guard cooldown (rounds unavailable)","num"],
+  ["TANK_DAMAGE_REDUCTION","Tank damage reduction","num"],
+  ["HEALER_CHARGES","Healer Mend charges","num"],
+  ["MEND_AMOUNT","Mend amount","num"],
+  ["ROGUE_DODGE_CHARGES","Rogue dodge charges","num"],
+  ["EXPOSE_BONUS","Expose bonus damage","num"],
+  ["WEAKEN_REDUCTION","Weaken damage reduction","num"],
+  ["SILENCE_COOLDOWN","Silence cooldown (rounds unavailable)","num"],
+  ["ESCALATION_ENABLED","Escalation enabled","bool"],
+  ["ESCALATION_START_ROUND","Escalation start round","num"],
+  ["ESCALATION_PER_ROUND","Escalation damage per round","num"]
+];
+
+function renderConfig(){
+  const cfg = readCfg();
+  const body = $("#cfgbody"); body.innerHTML="";
+
+  body.appendChild(el("h3",null,"Class stats"));
+  const grid = el("div","statgrid");
+  grid.appendChild(el("div","hd",""));
+  grid.appendChild(el("div","hd","HP"));
+  grid.appendChild(el("div","hd","Speed"));
+  grid.appendChild(el("div","hd","Damage"));
+  for(const cls of CLASS_LIST){
+    const nm = el("div","nm", cls); nm.style.color = CLASS_INFO[cls].color;
+    grid.appendChild(nm);
+    for(const k of ["hp","speed","dmg"]){
+      const i = el("input"); i.type="number"; i.min="0"; i.value = cfg.stats[cls][k];
+      i.onchange = ()=>{ editCfg().stats[cls][k] = Math.max(0, parseInt(i.value,10)||0); commitCfgEdit(); };
+      grid.appendChild(i);
+    }
+  }
+  body.appendChild(grid);
+
+  body.appendChild(el("h3",null,"Rules"));
+  for(const [key,label,type] of CFG_FIELDS){
+    const row = el("div","row");
+    row.appendChild(el("label",null,label));
+    if(type==="bool"){
+      const b=el("button","toggle"+(cfg[key]?" on":""), cfg[key]?"ON":"OFF");
+      b.onclick=()=>{ const c=editCfg(); c[key]=!c[key]; commitCfgEdit(); };
+      row.appendChild(b);
+    } else {
+      const i=el("input"); i.type="number"; i.min="0"; i.value=cfg[key];
+      i.onchange=()=>{ editCfg()[key]=Math.max(0, parseInt(i.value,10)||0); commitCfgEdit(); };
+      row.appendChild(i);
+    }
+    body.appendChild(row);
+  }
+
+  const note = el("p","hint");
+  note.style.marginTop="14px";
+  note.textContent = "Cooldown N = the ability is unavailable for the next N rounds. "
+    + "Escalation adds its amount to every attack, growing each round from the start round.";
+  body.appendChild(note);
+
+  $("#cfgnote").classList.toggle("on", !!(G && G.pendingCfg));
+  $("#rematchBtn").disabled = !G;
+}
+
+/* -------------------------------------------------------- overlays */
+function showHandoff(){
+  const box=$("#ovBox"); box.innerHTML="";
+  box.appendChild(el("h1",null,"Pass the device to Player B"));
+  box.appendChild(el("p",null,"Player A's orders are locked and hidden. Player B assigns next."));
+  const btns=el("div","btns");
+  const b=el("button","tbtn pri","Player B — ready");
+  b.onclick=()=>{ $("#ov").classList.remove("on"); render(); };
+  btns.appendChild(b); box.appendChild(btns);
+  render();                       // redraw with A's badges hidden behind the overlay
+  $("#ov").classList.add("on");
+}
+function showVictory(){
+  const box=$("#ovBox"); box.innerHTML="";
+  box.appendChild(el("h1",null, G.winner===null ? "Draw" : "Team "+(G.winner===0?"A":"B")+" wins"));
+  box.appendChild(el("p",null, "Match lasted "+G.round+" round"+(G.round===1?"":"s")+"."));
+  const survivors = G.winner===null? [] : living(G,G.winner);
+  if(survivors.length) box.appendChild(el("p",null,"Survivors: "+survivors.map(c=>c.label+" ("+c.hp+"/"+c.maxHp+")").join(", ")));
+  const btns=el("div","btns");
+  const r=el("button","tbtn pri","Rematch, same teams"); r.onclick=rematch;
+  const n=el("button","tbtn","New teams"); n.onclick=toSetup;
+  const c=el("button","tbtn","Close"); c.onclick=()=>$("#ov").classList.remove("on");
+  btns.append(r,n,c); box.appendChild(btns);
+  $("#ov").classList.add("on");
+}
+
+/* ------------------------------------------------------------ wiring */
+function startMatch(){
+  G = newGame(setupState.teams[0], setupState.teams[1], {cfg:setupState.cfg, mode:setupState.mode});
+  $("#setup").classList.remove("on");
+  $("#game").classList.add("on");
+  $("#ov").classList.remove("on");
+  render(); renderConfig();
+}
+function rematch(){
+  const cfg = G.pendingCfg || G.cfg;
+  const teams = G.teamClasses;
+  const mode = G.mode;
+  G = newGame(teams[0], teams[1], {cfg, mode});
+  $("#ov").classList.remove("on");
+  $("#cfgnote").classList.remove("on");
+  render(); renderConfig();
+}
+function toSetup(){
+  if(G) setupState.cfg = clone(G.pendingCfg || G.cfg);
+  G = null;
+  $("#ov").classList.remove("on");
+  $("#cfg").classList.remove("on");
+  $("#game").classList.remove("on");
+  $("#setup").classList.add("on");
+  renderSetup(); renderConfig();
+}
+
+$("#modeSeg").onclick = e=>{
+  const b = e.target.closest("button"); if(!b) return;
+  setupState.mode = b.dataset.mode; renderSetup();
+};
+$("#mirrorBtn").onclick = ()=>{ setupState.teams[1] = setupState.teams[0].slice(); renderSetup(); };
+$("#startBtn").onclick = startMatch;
+$("#quitBtn").onclick = toSetup;
+$("#cfgBtn").onclick = ()=>{ renderConfig(); $("#cfg").classList.add("on"); };
+$("#cfgBtnSetup").onclick = ()=>{ renderConfig(); $("#cfg").classList.add("on"); };
+$("#cfgClose").onclick = ()=>$("#cfg").classList.remove("on");
+$("#resetCfg").onclick = ()=>{
+  if(G){ G.pendingCfg = defaultConfig(); }
+  else { setupState.cfg = defaultConfig(); renderSetup(); }
+  commitCfgEdit();
+};
+$("#rematchBtn").onclick = ()=>{ if(G){ $("#cfg").classList.remove("on"); rematch(); } };
+$("#logToggle").onclick = ()=>{
+  const w=$("#logwrap"); w.classList.toggle("collapsed");
+  $("#logToggle").textContent = w.classList.contains("collapsed") ? "show" : "hide";
+};
+
+/* default teams so a playtest can start in two taps */
+setupState.teams[0] = ["Fighter","Mage","Tank","Healer"];
+setupState.teams[1] = ["Fighter","Mage","Tank","Healer"];
+renderSetup(); renderConfig();
+
+console.log("%cCombat Prototype loaded.","font-weight:bold");
+console.log("Engine on window.TT — TT.newGame(a,b,opts), TT.assign, TT.resolveRound, TT.selfTest().");
+selfTest(false);
+</script>
+</body>
+</html>
